@@ -73,6 +73,16 @@ After editing: `npm test`, then push to GitHub and Cloudflare updates the site b
 - All text from websites and the AI is shown with `textContent`, never inserted as code.
 - Optional "are you human?" check (Cloudflare Turnstile).
 
+## When the AI is busy
+
+If Google's Gemini is overloaded (an HTTP 503), the engine automatically tries again:
+
+1. Gemini main model (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`), free
+2. Gemini backup models (`GEMINI_FALLBACK_MODELS`, default `gemini-3.5-flash,gemini-2.5-flash`), free
+3. **Claude**, but only if the Secret `ANTHROPIC_API_KEY` is set in Cloudflare (paid, model `CLAUDE_MODEL`, default `claude-opus-5-5`). Delete the secret and redeploy to switch it off. `/api/health` shows `claude_backup: on/off`.
+
+If all of them fail, visitors see "The free AI is busy right now. Please try again in a minute 🙏".
+
 ## Run the checks on your computer
 
 ```

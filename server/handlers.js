@@ -5,7 +5,7 @@
 //   POST /api/chat        - questions about a document (teen mode + original LegalAID mode)
 //   POST /api/audit       - the original contract audit used by indexOP.html / scanner.html
 import { ApiError, json, isAllowedOrigin, readJsonBody, normalizeForMatch, quoteIsInDocument, pickLanguage, LANGUAGES } from './util.js';
-import { aiConfigured, callGeminiJson } from './gemini.js';
+import { aiConfigured, claudeConfigured, callGeminiJson } from './gemini.js';
 import { checkAndCountAiCall, rateLimitEnabled, turnstileEnabled, verifyTurnstile } from './ratelimit.js';
 import { fetchSiteTerms, combinePages, normalizeSiteInput } from './terms.js';
 import { TEEN_RULES, TEEN_TOPICS, INDIA_UNDER_18_NOTE } from './teen-rules.js';
@@ -29,6 +29,7 @@ export async function handleApi(request, env, assets) {
         status: 'ok',
         service: 'clauseguard-web',
         ai_configured: aiConfigured(env),
+        claude_backup: claudeConfigured(env) ? 'on' : 'off',
         daily_limits: rateLimitEnabled(env) ? 'on' : 'OFF - connect the CG_KV namespace',
         human_check: turnstileEnabled(env) ? 'on' : 'off',
       });

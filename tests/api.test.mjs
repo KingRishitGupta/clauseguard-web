@@ -273,6 +273,51 @@ test('live counter: every finished check is counted, including saved results', a
   assert.equal((await stats()).sites_checked, 1);
 });
 
+test('busy Gemini: the backup Gemini model answers instead', async () => {
+  const tried = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    tried.push(u.split('/models/')[1]?.split(':')[0]);
+    if (u.includes('gemini-3.5-flash-lite')) return new Response('overloaded', { status: 503 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ reply: 'From the backup model.' }) }] } }] }));
+  };
+  const res = await handleApi(post('/api/chat', { mode: 'site', message: 'What is ClauseGuard?' }), { GEMINI_API_KEY: 'test-key' }, assets);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).reply, 'From the backup model.');
+  assert.deepEqual(tried, ['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
+});
+
+test('every Gemini model busy and no Claude key: a friendly busy message', async () => {
+  globalThis.fetch = async () => new Response('overloaded', { status: 503 });
+  const res = await handleApi(post('/api/chat', { mode: 'site', message: 'Hi' }), { GEMINI_API_KEY: 'test-key' }, assets);
+  assert.equal(res.status, 503);
+  assert.match((await res.json()).detail, /busy right now/);
+});
+
+test('every Gemini model busy and a Claude key set: Claude answers', async () => {
+  let claudeBody = null;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.startsWith('https://generativelanguage.googleapis.com/')) return new Response('overloaded', { status: 503 });
+    if (u.startsWith('https://api.anthropic.com/')) {
+      claudeBody = JSON.parse(init.body);
+      return new Response(JSON.stringify({
+        id: 'msg_1', type: 'message', role: 'assistant', model: claudeBody.model,
+        content: [{ type: 'text', text: JSON.stringify({ reply: 'From Claude.' }) }],
+        stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 },
+      }), { headers: { 'content-type': 'application/json' } });
+    }
+    return new Response('no', { status: 404 });
+  };
+  const env = { GEMINI_API_KEY: 'test-key', ANTHROPIC_API_KEY: 'sk-test' };
+  const res = await handleApi(post('/api/chat', { mode: 'site', message: 'Hi' }), env, assets);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).reply, 'From Claude.');
+  assert.equal(claudeBody.model, 'claude-opus-5-5');
+  const health = await (await handleApi(new Request(`${SITE}/api/health`), env, assets)).json();
+  assert.equal(health.claude_backup, 'on');
+});
+
 test('teen chat needs a checked document first', async () => {
   const res = await handleApi(post('/api/chat', { mode: 'teen', message: 'hi', documentText: '' }), { GEMINI_API_KEY: 'test-key' }, assets);
   assert.equal(res.status, 400);
